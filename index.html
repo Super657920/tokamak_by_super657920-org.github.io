@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Токамак — 3D модель</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #010a14;
+    color: #a0c8e8;
+    font-family: 'Share Tech Mono', monospace;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  #canvas-container {
+    position: absolute;
+    inset: 0;
+  }
+
+  canvas { display: block; }
+
+  /* HUD overlay */
+  .hud {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  /* Corner decorations */
+  .corner {
+    position: absolute;
+    width: 60px;
+    height: 60px;
+    opacity: 0.5;
+  }
+  .corner-tl { top: 16px; left: 16px; border-top: 2px solid #00d4ff; border-left: 2px solid #00d4ff; }
+  .corner-tr { top: 16px; right: 16px; border-top: 2px solid #00d4ff; border-right: 2px solid #00d4ff; }
+  .corner-bl { bottom: 16px; left: 16px; border-bottom: 2px solid #00d4ff; border-left: 2px solid #00d4ff; }
+  .corner-br { bottom: 16px; right: 16px; border-bottom: 2px solid #00d4ff; border-right: 2px solid #00d4ff; }
+
+  /* Title */
+  .title-block {
+    position: absolute;
+    top: 28px;
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+  }
+  .title-block h1 {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 22px;
+    font-weight: 900;
+    letter-spacing: 6px;
+    color: #fff;
+    text-shadow: 0 0 20px #00d4ff, 0 0 40px #0066aa;
+  }
+  .title-block .sub {
+    font-size: 10px;
+    letter-spacing: 4px;
+    color: #00d4ff;
+    opacity: 0.7;
+    margin-top: 4px;
+  }
+
+  /* Stats panel */
+  .stats {
+    position: absolute;
+    top: 80px;
+    right: 24px;
+    width: 190px;
+    background: rgba(0,20,40,0.7);
+    border: 1px solid rgba(0,212,255,0.2);
+    border-left: 3px solid #00d4ff;
+    padding: 14px 16px;
+    backdrop-filter: blur(6px);
+  }
+  .stats-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 9px;
+    letter-spacing: 3px;
+    color: #00d4ff;
+    margin-bottom: 12px;
+    opacity: 0.8;
+  }
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    font-size: 10px;
+  }
+  .stat-label { color: #5a8aaa; }
+  .stat-value { color: #e0f4ff; }
+  .stat-value.hot { color: #ff6a2f; }
+  .stat-value.glow { color: #00ffcc; text-shadow: 0 0 8px #00ffcc; }
+
+  .bar-track {
+    background: rgba(0,212,255,0.1);
+    height: 3px;
+    border-radius: 2px;
+    margin-bottom: 10px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: linear-gradient(90deg, #0066aa, #00d4ff);
+    animation: pulse-bar 2s ease-in-out infinite alternate;
+  }
+  @keyframes pulse-bar {
+    from { opacity: 0.6; }
+    to { opacity: 1; }
+  }
+
+  /* Legend */
+  .legend {
+    position: absolute;
+    bottom: 80px;
+    left: 24px;
+    background: rgba(0,20,40,0.7);
+    border: 1px solid rgba(0,212,255,0.2);
+    border-left: 3px solid rgba(0,212,255,0.5);
+    padding: 12px 16px;
+    backdrop-filter: blur(6px);
+  }
+  .legend-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 9px;
+    letter-spacing: 3px;
+    color: #00d4ff;
+    margin-bottom: 10px;
+    opacity: 0.8;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 6px;
+    font-size: 10px;
+    color: #7aaabb;
+  }
+  .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  /* Controls hint */
+  .controls-hint {
+    position: absolute;
+    bottom: 28px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 10px;
+    letter-spacing: 3px;
+    color: rgba(0,212,255,0.35);
+    text-align: center;
+  }
+
+  /* Plasma temp display */
+  .plasma-temp {
+    position: absolute;
+    top: 80px;
+    left: 24px;
+    background: rgba(0,20,40,0.7);
+    border: 1px solid rgba(255,100,30,0.25);
+    border-left: 3px solid #ff6a2f;
+    padding: 14px 16px;
+    backdrop-filter: blur(6px);
+    width: 190px;
+  }
+  .plasma-temp .pt-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 9px;
+    letter-spacing: 3px;
+    color: #ff9060;
+    margin-bottom: 8px;
+    opacity: 0.9;
+  }
+  .plasma-temp .temp-val {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 20px;
+    font-weight: 700;
+    color: #ff6a2f;
+    text-shadow: 0 0 16px #ff4400;
+    letter-spacing: 2px;
+  }
+  .plasma-temp .temp-unit {
+    font-size: 10px;
+    color: #aa6040;
+    margin-top: 4px;
+  }
+
+  /* Scanlines effect */
+  .scanlines {
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.03) 2px,
+      rgba(0,0,0,0.03) 4px
+    );
+    pointer-events: none;
+  }
+
+  /* Vignette */
+  .vignette {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at center, transparent 50%, rgba(0,5,15,0.7) 100%);
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<div id="canvas-container"></div>
+
+<div class="hud">
+  <div class="scanlines"></div>
+  <div class="vignette"></div>
+
+  <div class="corner corner-tl"></div>
+  <div class="corner corner-tr"></div>
+  <div class="corner corner-bl"></div>
+  <div class="corner corner-br"></div>
+
+  <div class="title-block">
+    <h1>ТОКАМАК</h1>
+    <div class="sub">ТЕРМОЯДЕРНЫЙ РЕАКТОР · 3D МОДЕЛЬ</div>
+  </div>
+
+  <!-- Plasma temp -->
+  <div class="plasma-temp">
+    <div class="pt-title">ПЛАЗМА</div>
+    <div class="temp-val">150 M°C</div>
+    <div class="temp-unit">ТЕМПЕРАТУРА ПЛАЗМЫ</div>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats">
+    <div class="stats-title">ПАРАМЕТРЫ</div>
+
+    <div class="stat-row">
+      <span class="stat-label">Тор. поле</span>
+      <span class="stat-value glow">5.3 T</span>
+    </div>
+    <div class="bar-track"><div class="bar-fill" style="width:80%"></div></div>
+
+    <div class="stat-row">
+      <span class="stat-label">Пол. ток</span>
+      <span class="stat-value glow">15 MA</span>
+    </div>
+    <div class="bar-track"><div class="bar-fill" style="width:65%; animation-delay:0.3s"></div></div>
+
+    <div class="stat-row">
+      <span class="stat-label">Мощность</span>
+      <span class="stat-value hot">500 МВт</span>
+    </div>
+    <div class="bar-track"><div class="bar-fill" style="width:90%; background: linear-gradient(90deg,#aa2200,#ff6a2f); animation-delay:0.6s"></div></div>
+
+    <div class="stat-row">
+      <span class="stat-label">Радиус R</span>
+      <span class="stat-value">6.2 м</span>
+    </div>
+    <div class="stat-row">
+      <span class="stat-label">Радиус r</span>
+      <span class="stat-value">2.0 м</span>
+    </div>
+  </div>
+
+  <!-- Legend -->
+  <div class="legend">
+    <div class="legend-title">КОМПОНЕНТЫ</div>
+    <div class="legend-item"><div class="dot" style="background:#00d4ff;box-shadow:0 0 6px #00d4ff"></div>Тороидальные катушки</div>
+    <div class="legend-item"><div class="dot" style="background:#ffe066;box-shadow:0 0 6px #ffe066"></div>Полоидальные катушки</div>
+    <div class="legend-item"><div class="dot" style="background:#b0c8dd"></div>Вакуумная камера</div>
+    <div class="legend-item"><div class="dot" style="background:#ff6a2f;box-shadow:0 0 8px #ff4400"></div>Плазма</div>
+  </div>
+
+  <div class="controls-hint">ПЕРЕТАЩИТЕ ДЛЯ ВРАЩЕНИЯ · ПРОКРУТКА ДЛЯ МАСШТАБА</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ─── Scene Setup ───────────────────────────────────────────────────────────
+const container = document.getElementById('canvas-container');
+const W = window.innerWidth, H = window.innerHeight;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(W, H);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x010a14);
+scene.fog = new THREE.Fog(0x010a14, 20, 80);
+
+const camera = new THREE.PerspectiveCamera(45, W / H, 0.1, 200);
+camera.position.set(12, 8, 14);
+camera.lookAt(0, 0, 0);
+
+// ─── Lights ────────────────────────────────────────────────────────────────
+const ambient = new THREE.AmbientLight(0x0a1828, 2.5);
+scene.add(ambient);
+
+const dirLight = new THREE.DirectionalLight(0x88ccff, 1.5);
+dirLight.position.set(10, 15, 10);
+scene.add(dirLight);
+
+// Plasma glow light
+const plasmaLight = new THREE.PointLight(0xff4400, 8, 20);
+plasmaLight.position.set(0, 0, 0);
+scene.add(plasmaLight);
+
+const cyanLight = new THREE.PointLight(0x00aaff, 2, 20);
+cyanLight.position.set(-8, 4, 0);
+scene.add(cyanLight);
+
+// ─── Torus (Vacuum Chamber) ────────────────────────────────────────────────
+const chamberGeo = new THREE.TorusGeometry(3.5, 0.95, 40, 120);
+const chamberMat = new THREE.MeshPhysicalMaterial({
+  color: 0x88ccee,
+  metalness: 0.2,
+  roughness: 0.05,
+  transparent: true,
+  opacity: 0.07,
+  side: THREE.DoubleSide,
+  depthWrite: false,
+});
+const chamber = new THREE.Mesh(chamberGeo, chamberMat);
+chamber.renderOrder = 1;
+scene.add(chamber);
+
+// Wireframe outline so the chamber shape is visible
+const wireGeo = new THREE.TorusGeometry(3.5, 0.95, 12, 48);
+const wireMat = new THREE.MeshBasicMaterial({ color: 0x3399bb, wireframe: true, transparent: true, opacity: 0.25 });
+const chamberWire = new THREE.Mesh(wireGeo, wireMat);
+scene.add(chamberWire);
+
+// Inner plasma torus (glowing) — additive blending so it shines through the chamber
+const plasmaGeo = new THREE.TorusGeometry(3.5, 0.62, 32, 100);
+const plasmaMat = new THREE.MeshBasicMaterial({
+  color: 0xff4400,
+  transparent: true,
+  opacity: 1.0,
+  side: THREE.DoubleSide,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+});
+const plasma = new THREE.Mesh(plasmaGeo, plasmaMat);
+plasma.renderOrder = 2;
+scene.add(plasma);
+
+// Mid glow layer
+const midGeo = new THREE.TorusGeometry(3.5, 0.42, 24, 80);
+const midMat = new THREE.MeshBasicMaterial({
+  color: 0xff7700,
+  transparent: true,
+  opacity: 1.0,
+  side: THREE.DoubleSide,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+});
+const midPlasma = new THREE.Mesh(midGeo, midMat);
+midPlasma.renderOrder = 3;
+scene.add(midPlasma);
+
+// Inner glow core — bright white-yellow hotspot
+const innerGeo = new THREE.TorusGeometry(3.5, 0.22, 20, 80);
+const innerMat = new THREE.MeshBasicMaterial({
+  color: 0xffee88,
+  transparent: true,
+  opacity: 1.0,
+  side: THREE.DoubleSide,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+});
+const innerPlasma = new THREE.Mesh(innerGeo, innerMat);
+innerPlasma.renderOrder = 4;
+scene.add(innerPlasma);
+
+// ─── Toroidal Field Coils ──────────────────────────────────────────────────
+const N_TOROIDAL = 18;
+const coilGroup = new THREE.Group();
+
+for (let i = 0; i < N_TOROIDAL; i++) {
+  const angle = (i / N_TOROIDAL) * Math.PI * 2;
+
+  // D-shaped coil approximated as a torus-ring section
+  const coilGeo = new THREE.TorusGeometry(2.0, 0.09, 14, 60);
+  const coilMat = new THREE.MeshPhysicalMaterial({
+    color: 0x00ccff,
+    metalness: 0.9,
+    roughness: 0.15,
+    emissive: 0x003366,
+    emissiveIntensity: 0.4,
+  });
+  const coil = new THREE.Mesh(coilGeo, coilMat);
+
+  // Position: orbit around tokamak axis
+  coil.position.set(
+    Math.cos(angle) * 3.5,
+    0,
+    Math.sin(angle) * 3.5
+  );
+
+  // Orient perpendicular to toroidal direction
+  coil.rotation.y = -angle;
+  coil.rotation.x = Math.PI / 2;
+
+  coilGroup.add(coil);
+}
+scene.add(coilGroup);
+
+// ─── Poloidal Field Coils ──────────────────────────────────────────────────
+const poloidalGroup = new THREE.Group();
+const poloidalPositions = [-2.0, -1.0, 0, 1.0, 2.0];
+
+poloidalPositions.forEach((yPos, idx) => {
+  const radius = 4.6 + (idx % 2 === 0 ? 0.4 : 0);
+  const geo = new THREE.TorusGeometry(radius, 0.1, 14, 80);
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: 0xffe066,
+    metalness: 0.85,
+    roughness: 0.2,
+    emissive: 0x443300,
+    emissiveIntensity: 0.5,
+  });
+  const ring = new THREE.Mesh(geo, mat);
+  ring.position.y = yPos;
+  ring.rotation.x = Math.PI / 2;
+  poloidalGroup.add(ring);
+});
+scene.add(poloidalGroup);
+
+// ─── Central Solenoid ─────────────────────────────────────────────────────
+const solenoidGeo = new THREE.CylinderGeometry(0.35, 0.35, 4.8, 24, 1);
+const solenoidMat = new THREE.MeshPhysicalMaterial({
+  color: 0x88aacc,
+  metalness: 0.95,
+  roughness: 0.1,
+  emissive: 0x001122,
+  emissiveIntensity: 0.3,
+});
+const solenoid = new THREE.Mesh(solenoidGeo, solenoidMat);
+scene.add(solenoid);
+
+// Solenoid windings (rings)
+for (let i = 0; i < 20; i++) {
+  const wGeo = new THREE.TorusGeometry(0.38, 0.045, 8, 32);
+  const wMat = new THREE.MeshPhysicalMaterial({
+    color: 0xaaccee,
+    metalness: 0.9,
+    roughness: 0.1,
+    emissive: 0x002244,
+    emissiveIntensity: 0.3,
+  });
+  const winding = new THREE.Mesh(wGeo, wMat);
+  winding.rotation.x = Math.PI / 2;
+  winding.position.y = -2.2 + i * 0.24;
+  scene.add(winding);
+}
+
+// ─── Support Structure ─────────────────────────────────────────────────────
+// Structural ring
+const structureGeo = new THREE.TorusGeometry(4.8, 0.12, 10, 80);
+const structureMat = new THREE.MeshPhysicalMaterial({
+  color: 0x334455,
+  metalness: 0.9,
+  roughness: 0.3,
+});
+[-2.2, 2.2].forEach(y => {
+  const ring = new THREE.Mesh(structureGeo, structureMat);
+  ring.position.y = y;
+  ring.rotation.x = Math.PI / 2;
+  scene.add(ring);
+});
+
+// Support pillars
+for (let i = 0; i < 6; i++) {
+  const angle = (i / 6) * Math.PI * 2;
+  const pillarGeo = new THREE.CylinderGeometry(0.08, 0.08, 4.4, 8);
+  const pillar = new THREE.Mesh(pillarGeo, structureMat);
+  pillar.position.set(Math.cos(angle) * 4.8, 0, Math.sin(angle) * 4.8);
+  scene.add(pillar);
+}
+
+// ─── Grid Floor ───────────────────────────────────────────────────────────
+const gridHelper = new THREE.GridHelper(40, 40, 0x003355, 0x001828);
+gridHelper.position.y = -5;
+scene.add(gridHelper);
+
+// ─── Star Field ───────────────────────────────────────────────────────────
+const starGeo = new THREE.BufferGeometry();
+const starCount = 600;
+const starPositions = new Float32Array(starCount * 3);
+for (let i = 0; i < starCount; i++) {
+  starPositions[i * 3] = (Math.random() - 0.5) * 150;
+  starPositions[i * 3 + 1] = (Math.random() - 0.5) * 150;
+  starPositions[i * 3 + 2] = (Math.random() - 0.5) * 150;
+}
+starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+const starMat = new THREE.PointsMaterial({ color: 0x4488aa, size: 0.15 });
+scene.add(new THREE.Points(starGeo, starMat));
+
+// ─── Mouse Controls ───────────────────────────────────────────────────────
+let isDragging = false;
+let prevMouse = { x: 0, y: 0 };
+let spherical = { theta: 0.8, phi: 0.9, radius: 20 };
+let targetSpherical = { ...spherical };
+
+document.addEventListener('mousedown', e => { isDragging = true; prevMouse = { x: e.clientX, y: e.clientY }; });
+document.addEventListener('mouseup', () => { isDragging = false; });
+document.addEventListener('mousemove', e => {
+  if (!isDragging) return;
+  const dx = e.clientX - prevMouse.x;
+  const dy = e.clientY - prevMouse.y;
+  targetSpherical.theta -= dx * 0.006;
+  targetSpherical.phi = Math.max(0.1, Math.min(Math.PI - 0.1, targetSpherical.phi + dy * 0.006));
+  prevMouse = { x: e.clientX, y: e.clientY };
+});
+document.addEventListener('wheel', e => {
+  targetSpherical.radius = Math.max(8, Math.min(40, targetSpherical.radius + e.deltaY * 0.03));
+});
+
+// Touch
+let lastTouch = null;
+document.addEventListener('touchstart', e => { lastTouch = { x: e.touches[0].clientX, y: e.touches[0].clientY }; });
+document.addEventListener('touchmove', e => {
+  if (!lastTouch) return;
+  const dx = e.touches[0].clientX - lastTouch.x;
+  const dy = e.touches[0].clientY - lastTouch.y;
+  targetSpherical.theta -= dx * 0.006;
+  targetSpherical.phi = Math.max(0.1, Math.min(Math.PI - 0.1, targetSpherical.phi + dy * 0.006));
+  lastTouch = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+});
+
+// ─── Auto-rotate ──────────────────────────────────────────────────────────
+let autoRotate = true;
+document.addEventListener('mousedown', () => { autoRotate = false; });
+// Resume after 4 seconds of no interaction
+let autoTimer;
+document.addEventListener('mouseup', () => {
+  clearTimeout(autoTimer);
+  autoTimer = setTimeout(() => { autoRotate = true; }, 4000);
+});
+
+// ─── Animation Loop ───────────────────────────────────────────────────────
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+
+  // Auto-rotate
+  if (autoRotate) {
+    targetSpherical.theta += 0.003;
+  }
+
+  // Smooth camera
+  spherical.theta += (targetSpherical.theta - spherical.theta) * 0.08;
+  spherical.phi += (targetSpherical.phi - spherical.phi) * 0.08;
+  spherical.radius += (targetSpherical.radius - spherical.radius) * 0.08;
+
+  camera.position.set(
+    spherical.radius * Math.sin(spherical.phi) * Math.cos(spherical.theta),
+    spherical.radius * Math.cos(spherical.phi),
+    spherical.radius * Math.sin(spherical.phi) * Math.sin(spherical.theta)
+  );
+  camera.lookAt(0, 0, 0);
+
+  // Plasma pulsation
+  const pulse = 0.85 + 0.15 * Math.sin(t * 3.0);
+  const flicker = 0.9 + 0.1 * Math.sin(t * 17.3);
+  plasmaMat.opacity = 0.85 * pulse * flicker;
+  midMat.opacity = 0.9 * pulse;
+  innerMat.opacity = 1.0 * pulse;
+  plasmaLight.intensity = 6 * pulse * flicker;
+  plasmaLight.color.setHSL(0.05 + 0.02 * Math.sin(t * 0.5), 1, 0.5);
+
+  // Slow rotation of whole model
+  coilGroup.rotation.y = t * 0.02;
+  chamber.rotation.y = t * 0.02;
+  chamberWire.rotation.y = t * 0.02;
+  plasma.rotation.y = t * 0.02;
+  midPlasma.rotation.y = t * 0.02;
+  innerPlasma.rotation.y = t * 0.02;
+
+  renderer.render(scene, camera);
+}
+
+animate();
+
+window.addEventListener('resize', () => {
+  const W = window.innerWidth, H = window.innerHeight;
+  renderer.setSize(W, H);
+  camera.aspect = W / H;
+  camera.updateProjectionMatrix();
+});
+</script>
+</body>
+</html>
